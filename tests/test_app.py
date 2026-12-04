@@ -130,3 +130,89 @@ def test_student_page_size_is_under_budget(client):
     response = client.get("/r/token-one")
 
     assert len(response.data) < 5120
+
+
+# Check summary totals and include only rooms that have skips.
+def test_manager_summary_math_and_skipping_rooms(client, monkeypatch):
+    monkeypatch.setenv("MANAGER_KEY", "manager-secret")
+    connection = connect_db()
+    connection.execute(
+        "INSERT INTO skips (room_id, meal_date, meal, count, updated_at) "
+        "SELECT id, ?, ?, ?, ? FROM rooms WHERE room_number = ?",
+        ("2026-12-05", "dinner", 2, "2026-12-05T12:00:00+05:00", "101"),
+    )
+    connection.commit()
+    connection.close()
+
+    response = client.get("/api/summary/manager-secret")
+    summary = response.get_json()
+
+    assert response.status_code == 200
+    assert summary["total_students"] == 5
+    assert summary["skipping"] == 2
+    assert summary["cook_for"] == summary["total_students"] - summary["skipping"]
+    assert summary["rooms"] == [{"room": "101", "skipping": 2, "of": 3}]
+
+
+# Return identical plain not-found responses for a wrong manager key.
+def test_wrong_manager_key_is_not_found_on_both_routes(client, monkeypatch):
+    monkeypatch.setenv("MANAGER_KEY", "right-key")
+
+    page = client.get("/m/wrong-key")
+    summary = client.get("/api/summary/wrong-key")
+
+    for response in (page, summary):
+        assert response.status_code == 404
+        assert response.mimetype == "text/plain"
+        assert response.get_data(as_text=True) == "Not found"
+
+
+# Never allow a missing or empty configured manager key to grant access.
+def test_empty_manager_key_never_matches(client, monkeypatch):
+    monkeypatch.setenv("MANAGER_KEY", "")
+
+    assert client.get("/m/anything").status_code == 404
+    assert client.get("/api/summary/anything").status_code == 404
+
+
+# Report zero minutes remaining once the server clock passes the cutoff.
+def test_locked_manager_summary_has_zero_minutes(client, monkeypatch):
+    monkeypatch.setenv("MANAGER_KEY", "manager-secret")
+    monkeypatch.setenv("CUTOFF_TIME", "16:00")
+    fake_now = datetime(2026, 12, 5, 16, 0, tzinfo=timezone(timedelta(hours=5)))
+    monkeypatch.setattr(app_module, "get_now", lambda: fake_now)
+
+    summary = client.get("/api/summary/manager-secret").get_json()
+
+    assert summary["locked"] is True
+    assert summary["minutes_left"] == 0
+
+
+# Render manager numbers without exposing the manager key in page text.
+def test_manager_page_renders_initial_numbers_without_key(client, monkeypatch):
+    monkeypatch.setenv("MANAGER_KEY", "manager-secret")
+
+    response = client.get("/m/manager-secret")
+
+    assert response.status_code == 200
+    assert b"Cook for 5" in response.data
+    assert b"5 students, 0 skipping" in response.data
+    assert b"manager-secret" not in response.data
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+# Format remaining minutes the same way the manager page displays them.
+@pytest.mark.parametrize(
+    ("minutes", "expected"),
+    [
+        (754, "12 h 34 min"),
+        (120, "2 h"),
+        (61, "1 h 1 min"),
+        (60, "1 h"),
+        (45, "45 min"),
+        (1, "1 min"),
+        (0, "less than 1 min"),
+    ],
+)
+def test_manager_time_left_format(minutes, expected):
+    assert app_module.format_minutes_left(minutes) == expected

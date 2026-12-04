@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dinner count</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#111;font:20px system-ui,sans-serif}main{max-width:42rem;margin:auto;padding:1rem}h1{font-size:clamp(3rem,12vw,6rem);line-height:1;margin:.2em 0;color:#123b28}.stats{font-size:1.35rem;margin:.6rem 0}.badge{display:inline-block;padding:.45rem .8rem;border-radius:8px;background:#123b28;color:white;font-weight:700}ul{padding-left:1.4rem;line-height:1.6}#offline{min-height:1.5em;font-size:1rem}
+</style></head><body><main><h1 id="cook">Cook for {{ summary.cook_for }}</h1><p class="stats" id="stats">{{ summary.total_students }} students, {{ summary.skipping }} skipping</p>
+<p><span class="badge" id="badge">{% if summary.locked %}Final{% else %}Open: closes in {{ format_minutes_left(summary.minutes_left) }}{% endif %}</span></p><ul id="rooms">{% for room in summary.rooms %}<li>Room {{ room.room }}: {{ room.skipping }} of {{ room.of }}</li>{% endfor %}</ul><p id="offline" data-time="{{ last_updated }}" aria-live="polite"></p>
+<script>
+const api=location.pathname.replace(/^\/m\//,'/api/summary/'),cook=document.getElementById('cook'),stats=document.getElementById('stats'),badge=document.getElementById('badge'),list=document.getElementById('rooms'),offline=document.getElementById('offline');let last=offline.dataset.time;
+function clock(){return new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})}
+function formatMinutes(m){if(m<1)return 'less than 1 min';let h=Math.floor(m/60),r=m%60;if(h&&r)return h+' h '+r+' min';if(h)return h+' h';return r+' min'}
+function show(d){cook.textContent='Cook for '+d.cook_for;stats.textContent=d.total_students+' students, '+d.skipping+' skipping';badge.textContent=d.locked?'Final':'Open: closes in '+formatMinutes(d.minutes_left);list.replaceChildren();d.rooms.forEach(r=>{let li=document.createElement('li');li.textContent='Room '+r.room+': '+r.skipping+' of '+r.of;list.appendChild(li)})}
+async function refresh(){try{let r=await fetch(api,{cache:'no-store'});if(!r.ok)throw Error();show(await r.json());last=clock();offline.textContent=''}catch{offline.textContent='Offline, showing last update at '+last}}
+refresh();setInterval(refresh,30000);
+</script></main></body></html>
