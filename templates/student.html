@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Room {{ room }}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#111;font:20px system-ui,sans-serif}main{max-width:30rem;margin:auto;padding:1rem}h1{font-size:2rem;margin:.3rem 0}.stepper{display:flex;align-items:center;justify-content:center;gap:1rem;margin:1.5rem 0}.stepper button,.confirm{min-height:60px;min-width:72px;border:0;border-radius:8px;background:#123b28;color:white;font:700 1.5rem system-ui,sans-serif}.stepper output{min-width:2ch;text-align:center;font-size:2rem}.confirm{width:100%;font-size:1.25rem}p{line-height:1.4}#status{min-height:2em}
+</style></head><body><main><h1>Room {{ room }}</h1><p>{{ occupants }} occupants</p>
+{% if locked %}<p>Tonight's skipping count: <strong>{{ count }}</strong></p><p id="status" aria-live="polite">Locked: tonight's count is final.</p>
+{% else %}<div class="stepper"><button id="minus" type="button" aria-label="Decrease">−</button><output id="n">{{ count }}</output><button id="plus" type="button" aria-label="Increase">+</button></div><button class="confirm" id="confirm" type="button">Confirm</button><p id="status" aria-live="polite"></p>{% endif %}
+<script>
+const T={{ token|tojson }},M={{ occupants }},C={{ cutoff_label|tojson }},K='mess-skip-pending',N=document.getElementById('n'),S=document.getElementById('status');let busy=0;
+function read(){try{return JSON.parse(localStorage.getItem(K))}catch{}}
+function same(p){return localStorage.getItem(K)===JSON.stringify(p)}
+async function send(p){if(busy)return;busy=1;let a=new AbortController(),t=setTimeout(()=>a.abort(),8000);try{let r=await fetch('/api/skip/'+p.token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({count:p.count}),signal:a.signal});if(r.status===403){if(same(p))localStorage.removeItem(K);S.textContent='Too late: dinner count is already final.';return}if(!r.ok)throw 0;if(same(p)){localStorage.removeItem(K);if(p.token===T){N.textContent=p.count;S.textContent='Done: '+p.count+' of '+M+' skipping dinner tonight. You can change this until '+C+'.'}else S.textContent='Sent.'}}catch{if(same(p)){localStorage.setItem(K,JSON.stringify(p));if(p.token===T)S.textContent='Saved on your phone. It will send when you are online.'}}finally{clearTimeout(t);busy=0}}
+function retry(){let p=read();if(p)send(p)}
+if(N){let v=+N.textContent;document.getElementById('minus').onclick=()=>N.textContent=v=Math.max(0,v-1);document.getElementById('plus').onclick=()=>N.textContent=v=Math.min(M,v+1);document.getElementById('confirm').onclick=()=>{let p={token:T,count:v};localStorage.setItem(K,JSON.stringify(p));send(p)}}
+retry();addEventListener('online',retry);setInterval(retry,15000);
+</script></main></body></html>

@@ -1,0 +1,5 @@
+venv/
+*.db
+.env
+qr_out/
+__pycache__/
