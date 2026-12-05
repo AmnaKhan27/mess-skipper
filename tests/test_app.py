@@ -1,5 +1,9 @@
 # Tests for the student API using a separate temporary database per test.
 from datetime import datetime, timedelta, timezone
+import os
+from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -216,3 +220,41 @@ def test_manager_page_renders_initial_numbers_without_key(client, monkeypatch):
 )
 def test_manager_time_left_format(minutes, expected):
     assert app_module.format_minutes_left(minutes) == expected
+
+
+# Run QR generation in a temporary folder and check every room SVG is nonempty.
+def test_make_qr_creates_one_nonempty_svg_per_room(tmp_path, monkeypatch):
+    database_path = tmp_path / "qr-test.db"
+    monkeypatch.setenv("DB_PATH", str(database_path))
+    create_tables()
+    connection = connect_db()
+    connection.executemany(
+        "INSERT INTO rooms (room_number, occupants, token) VALUES (?, ?, ?)",
+        [("201", 2, "token-201"), ("202", 3, "token-202")],
+    )
+    connection.commit()
+    connection.close()
+
+    project_dir = Path(__file__).resolve().parents[1]
+    env = os.environ.copy()
+    env["DB_PATH"] = str(database_path)
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(project_dir / "manage.py"),
+            "make-qr",
+            "--base-url",
+            "https://mess.example/",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    svg_files = sorted((tmp_path / "qr_out").glob("room-*.svg"))
+    assert len(svg_files) == 2
+    assert all(svg.stat().st_size > 0 for svg in svg_files)
+    assert (tmp_path / "qr_out" / "sheet.html").is_file()
+    assert "Created 2 QR codes." in result.stdout
