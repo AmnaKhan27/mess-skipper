@@ -75,8 +75,10 @@ Set the manager key, cutoff, and an absolute writable database path in the Pytho
 
 ## Measurements
 
+Network figures for the live site were measured with curl and Chrome DevTools on 2026-12-05.
+
 For the Lean Machine Award, the live host's student page measured **2,597 bytes uncompressed** and **about 1,303 bytes compressed**. The runtime has **2 dependencies: Flask and segno**. On the normal online path, network use is one request to load the page and one small request per answer; the page loads nothing from other sites. Offline retries can send additional attempts when connectivity returns.
 
-- Memory use: **TODO — measure on the deployment host.**
-- Simulated slow-network load result: **TODO — measure and record the result.**
-- Lowest-spec device tested: **TODO — test and record the device.**
+- Memory use: Measured in Chrome's Task Manager on the live student page: 24,856 K total tab memory (mostly browser overhead, any page uses a similar amount) and 2,048 K JavaScript memory allocated, of which 1,220 K was live.
+- Slow-network load result: Loaded in 1.82 s on a simulated slow 2G-level connection (Chrome DevTools custom profile: 50 kbit/s download, 20 kbit/s upload, 800 ms latency, cache disabled, Incognito window with no extensions). One request, 1.6 kB transferred, 2.6 kB uncompressed.
+- Lowest-spec device tested: No low-end physical phone was available. The page was opened on a Samsung Galaxy Z Flip 4 over Wi-Fi, and a low-end phone was simulated in Chrome DevTools with a 6x CPU slowdown. The page stayed usable with very little noticeable lag. This is a simulation and not a measurement on real low-end hardware.
